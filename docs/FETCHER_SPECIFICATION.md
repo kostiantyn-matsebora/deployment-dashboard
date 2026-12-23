@@ -151,9 +151,9 @@ while (!ct.IsCancellationRequested)
 | Workflow run metadata | `GET /repos/{owner}/{repo}/actions/runs/{run_id}` | Actions:read |
 | **Workflow identity** (service name, §5.6.2) | `GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}` | Actions:read |
 | Workflow file contents (needs-graph, §5.6.2) | `GET /repos/{owner}/{repo}/contents/{path}?ref={sha}` | Contents:read (opt-in) |
-| List active workflows (backfill) | `GET /repos/{owner}/{repo}/actions/workflows?per_page=100` | Actions:read |
-| List environments (backfill) | `GET /repos/{owner}/{repo}/environments` | Actions:read |
-| List artifacts for a run | `GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts` | Actions:read |
+| List active workflows (backfill) | `GET /repos/{owner}/{repo}/actions/workflows?per_page=100&page={n}` (all pages) | Actions:read |
+| List environments (backfill) | `GET /repos/{owner}/{repo}/environments?per_page=100&page={n}` (all pages) | Actions:read |
+| List artifacts for a run | `GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts?per_page=100&name={name}` | Actions:read |
 | Download artifact archive | `GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/zip` | Actions:read |
 
 Auth: `Authorization: Bearer <token>` + `Accept: application/vnd.github+json` + `X-GitHub-Api-Version`. Base URL from config (`https://api.github.com` default; overridable for the integration mock).
@@ -410,7 +410,7 @@ Determines the `version` field for a deployment event. Returns `null` when the s
 #### 5.7.2 Artifact resolution steps *(type = `artifact` only)*
 
 1. Extract `run_id` from `status.target_url` (§5.6.1). If absent → `version = null`.
-2. `GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts` → find artifact where `name == <key>`.
+2. `GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts?per_page=100&name=<key>` → find the unexpired artifact where `name == <key>`.
 3. If not found → `version = null`.
 4. `GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/zip` → download archive.
 5. Extract the single file; trim whitespace → `version`.
@@ -444,7 +444,7 @@ anchor      ← incoming.BackfillFor(repo)?.anchor ?? UtcNow  // stable across r
 cutoff      ← anchor − BACKFILL_MAX_AGE
 doneEnvs    ← incoming.BackfillFor(repo)?.done_envs ?? []   // skip on resume
 
-envs        ← GET /repos/{owner}/{repo}/environments → [env.name]
+envs        ← GET /repos/{owner}/{repo}/environments?per_page=100&page={n} (all pages) → [env.name]
               filter: env ∉ doneEnvs                         // resume: skip completed envs
 
 for each remaining env E:

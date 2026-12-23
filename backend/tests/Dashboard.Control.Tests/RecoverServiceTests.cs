@@ -260,7 +260,7 @@ public sealed class RecoverServiceTests : IDisposable
     [Fact]
     public void ResolveRecoverSince_SinceOnly_ResolvesToSuppliedValue()
     {
-        var since = new DateTimeOffset(2026, 7, 14, 0, 0, 0, TimeSpan.Zero);
+        var since = DateTimeOffset.UtcNow.AddDays(-10);
         var (resolved, error) = ResolveRecoverSince(new RecoverRequest { Since = since });
 
         Assert.Null(error);

@@ -89,6 +89,13 @@ async function recoverAll(daysBack = 1): Promise<RecoverAccepted> {
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
+/** Midnight UTC 10 days ago: inside RESET_RECOVER_MAX_DAYS_BACK and echoed verbatim. */
+function recentMidnightIso(): string {
+  const d = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
+  d.setUTCHours(0, 0, 0, 0);
+  return d.toISOString();
+}
+
 describe('Recover choreography — POST /api/control/recover', () => {
   // Ensure idle state before the block runs (recover shares reset's single-flight slot).
   beforeAll(() => resetAll());
@@ -145,7 +152,7 @@ describe('Recover choreography — POST /api/control/recover', () => {
     });
 
     it('absolute since is echoed verbatim', async () => {
-      const since = '2026-07-14T00:00:00.000Z';
+      const since = recentMidnightIso();
       const completedPromise = readControlSseUntil(
         f => f.event === 'recover-completed',
         { timeoutMs: 20_000 },
@@ -172,7 +179,7 @@ describe('Recover choreography — POST /api/control/recover', () => {
 
       await sleep(300); // Let the SSE connection attach before posting recover.
 
-      const since = '2026-07-14T00:00:00.000Z';
+      const since = recentMidnightIso();
       const res = await post('/api/control/recover', { since }, {
         'X-Control-API-Key': CONTROL_KEY,
       });

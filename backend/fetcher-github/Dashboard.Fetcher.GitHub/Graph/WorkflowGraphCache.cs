@@ -228,7 +228,8 @@ public sealed class WorkflowGraphCache
         try
         {
             var list = await github.GetAsync<GhArtifactListResponse>(
-                $"/repos/{owner}/{repo}/actions/runs/{runId}/artifacts", ct);
+                $"/repos/{owner}/{repo}/actions/runs/{runId}/artifacts?per_page=100&name={Uri.EscapeDataString(artifactName)}",
+                ct);
             if (list is null) return null;
 
             var artifact = list.Artifacts.FirstOrDefault(a => a.Name == artifactName && !a.Expired);
