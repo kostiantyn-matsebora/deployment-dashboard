@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+
+## [0.23.0] - 2026-12-24
+
+### Added
+
+- **Recover control operation: non-destructive gap recovery (#423).** `POST /api/control/recover` (`X-Control-API-Key`) rewinds the Fetcher's cursors to a given `since` or `days_back` and re-polls from there, without clearing data. Emits `recover-initiated` / `recover-started` / `recover-completed` on the control stream, is mutually exclusive with reset, and accepts up to 90 days by default (`RESET_RECOVER_MAX_DAYS_BACK`). Includes a database migration.
+- **Helm chart for Kubernetes (#427).** Installs the full stack on an existing cluster, with bundled or external PostgreSQL, a gateway pod or native Ingress routing, and an opt-in demo mode. Published to `oci://ghcr.io/kostiantyn-matsebora/charts`. See [Install on Kubernetes](https://kostiantyn-matsebora.github.io/deployment-dashboard/guide/install/kubernetes/).
+
+### Changed
+
+- **Dashboard upgraded to Angular 22 (#440),** along with routine dependency updates across the backend, frontend and tooling.
+
 ### Fixed
 
 - **Fetcher backfill no longer skips environments beyond the first 30 (#512).** The environment and active-workflow listings are now read across all pages, so every environment (and repos with more than 100 workflows) is covered. The version-artifact lookup now filters by name on GitHub's side, so it also works for runs with more than 30 artifacts. To seed environments missed by an earlier backfill, run once with `BACKFILL=true`.
