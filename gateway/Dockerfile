@@ -8,7 +8,13 @@ RUN apk add --no-cache curl
 # Patch OS packages to the latest in the pinned Alpine minor so the published
 # image isn't gated on the base image catching up to Alpine's security repo
 # (the Trivy CI gate fails on fixed CRITICAL/HIGH OS CVEs — e.g. CVE-2026-45447).
-RUN apk upgrade --no-cache
+# nginx comes from nginx.org, not Alpine, and the base image pins its exact version, so
+# `apk upgrade` skips it. Re-add the nginx packages unpinned from that repo to patch them
+# even when the base image lags behind (the signing key is already in the base image).
+RUN apk upgrade --no-cache \
+ && apk add --no-cache --upgrade \
+      -X "https://nginx.org/packages/alpine/v$(cut -d. -f1,2 /etc/alpine-release)/main" \
+      $(apk info | grep -E '^nginx(-module-[a-z-]+)?$')
 USER nginx
 
 # Restrict envsubst to our vars so nginx's own $host / $uri / $scheme /
