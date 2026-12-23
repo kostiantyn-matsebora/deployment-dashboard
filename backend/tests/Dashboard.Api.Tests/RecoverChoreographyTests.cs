@@ -208,7 +208,7 @@ public sealed class RecoverChoreographyTests : IAsyncLifetime
     [Fact]
     public async Task Post_Recover_WithAbsoluteSince_EchoesTheSuppliedSinceVerbatim()
     {
-        var since = new DateTimeOffset(2026, 7, 14, 0, 0, 0, TimeSpan.Zero);
+        var since = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(-10), TimeSpan.Zero);
         var res = await _client.SendAsync(RecoverRequest(new { since = since.ToString("o") }));
 
         Assert.Equal(HttpStatusCode.Accepted, res.StatusCode);
@@ -377,7 +377,7 @@ public sealed class RecoverChoreographyTests : IAsyncLifetime
 
         await Task.Delay(1500, cts.Token);
 
-        var since = new DateTimeOffset(2026, 7, 14, 0, 0, 0, TimeSpan.Zero);
+        var since = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(-10), TimeSpan.Zero);
         var recoverRes = await _client.SendAsync(RecoverRequest(new { since = since.ToString("o") }), cts.Token);
         Assert.Equal(HttpStatusCode.Accepted, recoverRes.StatusCode);
         var recoverBody = await recoverRes.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: cts.Token);
