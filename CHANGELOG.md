@@ -6,12 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+
+## [0.23.1] - 2026-12-23
+
 ### Security
 
 - **Patched fixable HIGH/CRITICAL CVEs that blocked publishing the gateway, demo-driver and GitHub emulator images:** nginx in the gateway, and `multer`, `body-parser`, `brace-expansion`, `cross-spawn` and `proxy-addr` in the demo services. 0.23.0 was only partly published; use this release instead.
 
 
-## [0.23.0] - 2026-12-24
+## [0.23.0] - 2026-12-23
 
 ### Added
 
