@@ -195,6 +195,61 @@ public sealed class BackfillRunnerV2Tests
         Assert.Contains("gh-deploy-2", deploymentIds);
     }
 
+    // ── pagination of environments and workflows (issue #512) ────────────────
+
+    [Fact]
+    public async Task MoreThanOnePageOfEnvironments_AllEnvironmentsAreBackfilled()
+    {
+        var environments = Enumerable.Range(1, 130).Select(i => $"env-{i:D3}").ToList();
+        var last = environments[^1];
+
+        var urlMap = BuildUrlMap(
+            workflows: [MakeWorkflow("Deploy API")],
+            environments: environments,
+            deploymentsPerEnv: environments.ToDictionary(
+                e => e,
+                e => e == last ? new List<GhDeployment> { MakeDeployment(id: 1, env: last, daysAgo: 1) } : []),
+            statusesById: new Dictionary<long, List<GhDeploymentStatus>>
+            {
+                [1] = [MakeStatus(deployId: 1, state: "success", runId: RunId, hoursAgo: 24)],
+            },
+            workflowRunId: RunId);
+
+        var (runner, _) = BuildRunner(new PagingFakeGithubHandler(urlMap), depth: 1);
+        var (events, _) = await DrainAsync(runner);
+
+        var single = Assert.Single(events);
+        Assert.Equal("gh-deploy-1", single.DeploymentId);
+    }
+
+    [Fact]
+    public async Task MoreThanOnePageOfWorkflows_AllPagesAreRequested()
+    {
+        var workflows = Enumerable.Range(1, 130)
+            .Select(i => new GhWorkflow
+            {
+                Id = i,
+                Name = $"Deploy {i}",
+                Path = $".github/workflows/deploy-{i}.yml",
+                State = "active",
+            })
+            .ToList();
+
+        var urlMap = BuildUrlMap(
+            workflows: workflows,
+            environments: [],
+            deploymentsPerEnv: [],
+            statusesById: [],
+            workflowRunId: RunId);
+        var handler = new PagingFakeGithubHandler(urlMap);
+
+        var (runner, _) = BuildRunner(handler);
+        await DrainAsync(runner);
+
+        Assert.Equal(
+            2, handler.Calls.Count(c => c.Contains("/actions/workflows?", StringComparison.Ordinal)));
+    }
+
     // ── depth=1 → only the single latest event ───────────────────────────────
 
     [Fact]
@@ -1082,9 +1137,11 @@ public sealed class BackfillRunnerV2Tests
 
         var map = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
         {
-            [$"/repos/{Owner}/{Repo}/actions/workflows"] = new GhWorkflowListResponse { Workflows = workflows },
+            [$"/repos/{Owner}/{Repo}/actions/workflows"] =
+                new GhWorkflowListResponse { TotalCount = workflows.Count, Workflows = workflows },
             [$"/repos/{Owner}/{Repo}/environments"] = new GhEnvironmentListResponse
             {
+                TotalCount = environments.Count,
                 Environments = environments.Select(e => new GhEnvironment { Name = e }).ToList(),
             },
             [$"/repos/{Owner}/{Repo}/actions/runs/{workflowRunId}"] = new GhWorkflowRun
@@ -1294,6 +1351,53 @@ public sealed class BackfillRunnerV2Tests
             if (idx >= 0) return path[..idx];
 
             return path;
+        }
+    }
+
+    /// <summary>Slices list responses by <c>per_page</c>/<c>page</c> as GitHub does (default 30).</summary>
+    private sealed class PagingFakeGithubHandler(IReadOnlyDictionary<string, object> urlMap)
+        : HttpMessageHandler
+    {
+        public List<string> Calls { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var uri = request.RequestUri!;
+            Calls.Add(uri.PathAndQuery);
+
+            var query = uri.Query.TrimStart('?')
+                .Split('&', StringSplitOptions.RemoveEmptyEntries)
+                .Select(p => p.Split('=', 2))
+                .ToDictionary(p => p[0], p => p.Length == 2 ? p[1] : "");
+            int Param(string name, int fallback) =>
+                query.TryGetValue(name, out var v) ? int.Parse(v) : fallback;
+            List<T> Slice<T>(List<T> all) =>
+                all.Skip((Param("page", 1) - 1) * Param("per_page", 30)).Take(Param("per_page", 30)).ToList();
+
+            object? payload = urlMap.GetValueOrDefault(uri.PathAndQuery)
+                ?? urlMap.GetValueOrDefault(uri.AbsolutePath);
+            if (payload is null)
+            {
+                // Keys may carry a filter query (e.g. deployments?environment=x).
+                var key = uri.PathAndQuery.Split("&per_page=")[0];
+                payload = urlMap.GetValueOrDefault(key);
+            }
+
+            payload = payload switch
+            {
+                GhEnvironmentListResponse e => e with { Environments = Slice(e.Environments) },
+                GhWorkflowListResponse w => w with { Workflows = Slice(w.Workflows) },
+                _ => payload,
+            };
+
+            if (payload is null) return new HttpResponseMessage(HttpStatusCode.NotFound);
+
+            await Task.CompletedTask;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
+            };
         }
     }
 

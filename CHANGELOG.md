@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Fetcher backfill no longer skips environments beyond the first 30 (#512).** The environment and active-workflow listings are now read across all pages, so every environment (and repos with more than 100 workflows) is covered. The version-artifact lookup now filters by name on GitHub's side, so it also works for runs with more than 30 artifacts. To seed environments missed by an earlier backfill, run once with `BACKFILL=true`.
 
 ## [0.22.0] - 2026-07-13
 

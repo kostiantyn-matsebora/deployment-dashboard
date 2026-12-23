@@ -123,11 +123,12 @@ public sealed class BackfillRunner(
             string repo,
             CancellationToken ct)
     {
-        var workflowList = await github.GetAsync<GhWorkflowListResponse>(
-            $"/repos/{owner}/{repoName}/actions/workflows?per_page=100", ct);
-        var activeWorkflows = workflowList?.Workflows
+        var workflows = await GetAllPagesAsync<GhWorkflowListResponse, GhWorkflow>(
+            $"/repos/{owner}/{repoName}/actions/workflows",
+            r => r.Workflows, r => r.TotalCount, ct);
+        var activeWorkflows = workflows
             .Where(w => w.State == "active")
-            .ToList() ?? [];
+            .ToList();
 
         var pathToService = activeWorkflows
             .ToDictionary(
@@ -150,9 +151,10 @@ public sealed class BackfillRunner(
         IReadOnlyCollection<string> alreadyDone,
         CancellationToken ct)
     {
-        var envList = await github.GetAsync<GhEnvironmentListResponse>(
-            $"/repos/{owner}/{repoName}/environments", ct);
-        var environments = envList?.Environments.Select(e => e.Name).ToList() ?? [];
+        var envList = await GetAllPagesAsync<GhEnvironmentListResponse, GhEnvironment>(
+            $"/repos/{owner}/{repoName}/environments",
+            r => r.Environments, r => r.TotalCount, ct);
+        var environments = envList.Select(e => e.Name).ToList();
 
         return environments
             .Where(e => !alreadyDone.Contains(e, StringComparer.OrdinalIgnoreCase))
@@ -160,6 +162,34 @@ public sealed class BackfillRunner(
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
+
+    private const int PageSize = 100;
+
+    /// <summary>
+    /// Pages a GitHub list endpoint (<c>per_page=100&amp;page=N</c>) until <c>total_count</c> items
+    /// are collected or a page is short/empty. Each page counts against the rate-limit budget.
+    /// </summary>
+    private async Task<List<TItem>> GetAllPagesAsync<TResponse, TItem>(
+        string path,
+        Func<TResponse, List<TItem>> items,
+        Func<TResponse, int> totalCount,
+        CancellationToken ct)
+        where TResponse : class
+    {
+        var all = new List<TItem>();
+        for (var page = 1; ; page++)
+        {
+            var response = await github.GetAsync<TResponse>(
+                $"{path}?per_page={PageSize}&page={page}", ct);
+            if (response is null) break;
+
+            var batch = items(response);
+            all.AddRange(batch);
+
+            if (batch.Count < PageSize || all.Count >= totalCount(response)) break;
+        }
+        return all;
+    }
 
     private static (string Owner, string Repo) SplitRepo(string repo)
     {

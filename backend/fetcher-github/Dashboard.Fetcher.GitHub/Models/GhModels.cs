@@ -88,6 +88,7 @@ public sealed record GhWorkflow
 
 public sealed record GhWorkflowListResponse
 {
+    [JsonPropertyName("total_count")] public int TotalCount { get; init; }
     [JsonPropertyName("workflows")] public List<GhWorkflow> Workflows { get; init; } = [];
 }
 
@@ -98,6 +99,7 @@ public sealed record GhEnvironment
 
 public sealed record GhEnvironmentListResponse
 {
+    [JsonPropertyName("total_count")] public int TotalCount { get; init; }
     [JsonPropertyName("environments")] public List<GhEnvironment> Environments { get; init; } = [];
 }
 
